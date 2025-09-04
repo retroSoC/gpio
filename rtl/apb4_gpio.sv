@@ -20,14 +20,44 @@
 // MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 // See the Mulan PSL v2 for more details.
 
-`include "register.sv"
-`include "edge_det.sv"
-`include "gpio_define.sv"
+`include "apb4_if.svh"
+`include "gpio_define.svh"
 
 module apb4_gpio (
+`ifdef __VERILOG__
+    `apb4_slave_if(apb4),
+    input  [`GPIO_PIN_NUM-1:0] gpio_gpio_in_i,
+    output [`GPIO_PIN_NUM-1:0] gpio_gpio_out_o,
+    output [`GPIO_PIN_NUM-1:0] gpio_gpio_dir_o,
+    output [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_in_o,
+    input  [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_0_out_i,
+    input  [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_0_dir_i,
+    input  [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_1_out_i,
+    input  [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_1_dir_i,
+    output                     gpio_irq_o
+`else
     apb4_if.slave apb4,
     gpio_if.dut   gpio
+`endif
 );
+
+`ifndef __VERILOG__
+  `apb4_slave_if2wire(apb4, apb4);
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_in_i        = gpio.gpio_in_i;
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_0_out_i = gpio.gpio_alt_0_out_i;
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_0_dir_i = gpio.gpio_alt_0_dir_i;
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_1_out_i = gpio.gpio_alt_1_out_i;
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_1_dir_i = gpio.gpio_alt_1_dir_i;
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_out_o;
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_dir_o;
+  wire [`GPIO_PIN_NUM-1:0] gpio_gpio_alt_in_o;
+  wire                     gpio_irq_o;
+
+  assign gpio.gpio_out_o    = gpio_gpio_out_o;
+  assign gpio.gpio_dir_o    = gpio_gpio_dir_o;
+  assign gpio.gpio_alt_in_o = gpio_gpio_alt_in_o;
+  assign gpio.irq_o         = gpio_irq_o;
+`endif
 
   logic [3:0] s_apb4_addr;
   logic s_apb4_wr_hdshk, s_apb4_rd_hdshk;
@@ -57,12 +87,12 @@ module apb4_gpio (
   // alt
   logic [`GPIO_PIN_NUM-1:0] s_gpio_alt_out, s_gpio_alt_dir;
 
-  assign s_apb4_addr     = apb4.paddr[5:2];
-  assign s_apb4_wr_hdshk = apb4.psel && apb4.penable && apb4.pwrite;
-  assign s_apb4_rd_hdshk = apb4.psel && apb4.penable && (~apb4.pwrite);
-  assign apb4.pready     = 1'b1;
-  assign apb4.pslverr    = 1'b0;
-  assign gpio.irq_o      = s_irq;
+  assign s_apb4_addr     = apb4_paddr[5:2];
+  assign s_apb4_wr_hdshk = apb4_psel && apb4_penable && apb4_pwrite;
+  assign s_apb4_rd_hdshk = apb4_psel && apb4_penable && (~apb4_pwrite);
+  assign apb4_pready     = 1'b1;
+  assign apb4_pslverr    = 1'b0;
+  assign gpio_irq_o      = s_irq;
 
   assign s_is_int_rise   = (s_gpio_inttype1_q & ~s_gpio_inttype0_q) & s_gpio_rise;
   assign s_is_int_fall   = (s_gpio_inttype1_q & s_gpio_inttype0_q) & s_gpio_fall;
@@ -76,79 +106,79 @@ module apb4_gpio (
       .STAGE     (2),
       .DATA_WIDTH(`GPIO_PIN_NUM)
   ) u_edge_det (
-      apb4.pclk,
-      apb4.presetn,
-      gpio.gpio_in_i,
+      apb4_pclk,
+      apb4_presetn,
+      gpio_gpio_in_i,
       s_gpio_in,
       s_gpio_rise,
       s_gpio_fall
   );
 
   assign s_gpio_dir_en = s_apb4_wr_hdshk && s_apb4_addr == `GPIO_PADDIR;
-  assign s_gpio_dir_d  = apb4.pwdata[`GPIO_PIN_NUM-1:0];
+  assign s_gpio_dir_d  = apb4_pwdata[`GPIO_PIN_NUM-1:0];
   dffer #(`GPIO_PIN_NUM) u_gpio_paddir_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_dir_en,
       s_gpio_dir_d,
       s_gpio_dir_q
   );
 
   assign s_gpio_out_en = s_apb4_wr_hdshk && s_apb4_addr == `GPIO_PADOUT;
-  assign s_gpio_out_d  = apb4.pwdata[`GPIO_PIN_NUM-1:0];
+  assign s_gpio_out_d  = apb4_pwdata[`GPIO_PIN_NUM-1:0];
   dffer #(`GPIO_PIN_NUM) u_gpio_padin_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_out_en,
       s_gpio_out_d,
       s_gpio_out_q
   );
 
   assign s_gpio_inten_en = s_apb4_wr_hdshk && s_apb4_addr == `GPIO_INTEN;
-  assign s_gpio_inten_d  = apb4.pwdata[`GPIO_PIN_NUM-1:0];
+  assign s_gpio_inten_d  = apb4_pwdata[`GPIO_PIN_NUM-1:0];
   dffer #(`GPIO_PIN_NUM) u_gpio_inten_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_inten_en,
       s_gpio_inten_d,
       s_gpio_inten_q
   );
 
   assign s_gpio_inttype0_en = s_apb4_wr_hdshk && s_apb4_addr == `GPIO_INTTYPE0;
-  assign s_gpio_inttype0_d  = apb4.pwdata[`GPIO_PIN_NUM-1:0];
+  assign s_gpio_inttype0_d  = apb4_pwdata[`GPIO_PIN_NUM-1:0];
   dffer #(`GPIO_PIN_NUM) u_gpio_inttype0_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_inttype0_en,
       s_gpio_inttype0_d,
       s_gpio_inttype0_q
   );
 
   assign s_gpio_inttype1_en = s_apb4_wr_hdshk && s_apb4_addr == `GPIO_INTTYPE1;
-  assign s_gpio_inttype1_d  = apb4.pwdata[`GPIO_PIN_NUM-1:0];
+  assign s_gpio_inttype1_d  = apb4_pwdata[`GPIO_PIN_NUM-1:0];
   dffer #(`GPIO_PIN_NUM) u_gpio_inttype1_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_inttype1_en,
       s_gpio_inttype1_d,
       s_gpio_inttype1_q
   );
 
   assign s_gpio_iofcfg_en = s_apb4_wr_hdshk && s_apb4_addr == `GPIO_IOFCFG;
-  assign s_gpio_iofcfg_d  = apb4.pwdata[`GPIO_PIN_NUM-1:0];
+  assign s_gpio_iofcfg_d  = apb4_pwdata[`GPIO_PIN_NUM-1:0];
   dffer #(`GPIO_PIN_NUM) u_gpio_iofcfg_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_iofcfg_en,
       s_gpio_iofcfg_d,
       s_gpio_iofcfg_q
   );
 
   assign s_gpio_pinmux_en = s_apb4_wr_hdshk && s_apb4_addr == `GPIO_PINMUX;
-  assign s_gpio_pinmux_d  = apb4.pwdata[`GPIO_PIN_NUM-1:0];
+  assign s_gpio_pinmux_d  = apb4_pwdata[`GPIO_PIN_NUM-1:0];
   dffer #(`GPIO_PIN_NUM) u_gpio_pinmux_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_pinmux_en,
       s_gpio_pinmux_d,
       s_gpio_pinmux_q
@@ -165,41 +195,41 @@ module apb4_gpio (
     end
   end
   dffer #(`GPIO_PIN_NUM) u_gpio_intstatus_dffer (
-      apb4.pclk,
-      apb4.presetn,
+      apb4_pclk,
+      apb4_presetn,
       s_gpio_intstat_en,
       s_gpio_intstat_d,
       s_gpio_intstat_q
   );
 
   always_comb begin
-    apb4.prdata = '0;
+    apb4_prdata = '0;
     if (s_apb4_rd_hdshk) begin
       unique case (s_apb4_addr)
-        `GPIO_PADDIR:   apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_dir_q;
-        `GPIO_PADIN:    apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_in;
-        `GPIO_PADOUT:   apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_out_q;
-        `GPIO_INTEN:    apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_inten_q;
-        `GPIO_INTTYPE0: apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_inttype0_q;
-        `GPIO_INTTYPE1: apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_inttype1_q;
-        `GPIO_INTSTAT:  apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_intstat_q;
-        `GPIO_IOFCFG:   apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_iofcfg_q;
-        `GPIO_PINMUX:   apb4.prdata[`GPIO_PIN_NUM-1:0] = s_gpio_pinmux_q;
-        default:        apb4.prdata[`GPIO_PIN_NUM-1:0] = '0;
+        `GPIO_PADDIR:   apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_dir_q;
+        `GPIO_PADIN:    apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_in;
+        `GPIO_PADOUT:   apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_out_q;
+        `GPIO_INTEN:    apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_inten_q;
+        `GPIO_INTTYPE0: apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_inttype0_q;
+        `GPIO_INTTYPE1: apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_inttype1_q;
+        `GPIO_INTSTAT:  apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_intstat_q;
+        `GPIO_IOFCFG:   apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_iofcfg_q;
+        `GPIO_PINMUX:   apb4_prdata[`GPIO_PIN_NUM-1:0] = s_gpio_pinmux_q;
+        default:        apb4_prdata[`GPIO_PIN_NUM-1:0] = '0;
       endcase
     end
   end
 
   // pinmux func
   for (genvar i = 0; i < `GPIO_PIN_NUM; i++) begin : ALT_PINMUX_BLOCK
-    assign s_gpio_alt_dir[i] = s_gpio_pinmux_q[i] ? gpio.gpio_alt_1_dir_i[i] : gpio.gpio_alt_0_dir_i[i];
-    assign s_gpio_alt_out[i] = s_gpio_pinmux_q[i] ? gpio.gpio_alt_1_out_i[i] : gpio.gpio_alt_0_out_i[i];
+    assign s_gpio_alt_dir[i] = s_gpio_pinmux_q[i] ? gpio_gpio_alt_1_dir_i[i] : gpio_gpio_alt_0_dir_i[i];
+    assign s_gpio_alt_out[i] = s_gpio_pinmux_q[i] ? gpio_gpio_alt_1_out_i[i] : gpio_gpio_alt_0_out_i[i];
   end
 
   for (genvar i = 0; i < `GPIO_PIN_NUM; i++) begin : IOF_PINMUX_BLOCK
-    assign gpio.gpio_dir_o[i]    = s_gpio_iofcfg_q[i] ? s_gpio_alt_dir[i] : s_gpio_dir_q[i];
-    assign gpio.gpio_out_o[i]    = s_gpio_iofcfg_q[i] ? s_gpio_alt_out[i] : s_gpio_out_q[i];
-    assign gpio.gpio_alt_in_o[i] = s_gpio_iofcfg_q[i] ? gpio.gpio_in_i[i] : '0;
+    assign gpio_gpio_dir_o[i]    = s_gpio_iofcfg_q[i] ? s_gpio_alt_dir[i] : s_gpio_dir_q[i];
+    assign gpio_gpio_out_o[i]    = s_gpio_iofcfg_q[i] ? s_gpio_alt_out[i] : s_gpio_out_q[i];
+    assign gpio_gpio_alt_in_o[i] = s_gpio_iofcfg_q[i] ? gpio_gpio_in_i[i] : '0;
   end
 
 endmodule

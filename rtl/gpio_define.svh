@@ -81,7 +81,7 @@
 `define GPIO_PINMUX_ADDR   {26'b0, `GPIO_PINMUX  , 2'b00}
 // verilog_format: on
 
-`define GPIO_PIN_NUM 8
+`define GPIO_PIN_NUM 32
 
 interface gpio_if ();
   logic [`GPIO_PIN_NUM-1:0] gpio_in_i;
